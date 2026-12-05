@@ -1317,7 +1317,7 @@ function paintSb(){ if(sbBtn) sbBtn.textContent = soundOn ? '音效：开' : '�
 if(sbBtn){ paintSb(); sbBtn.addEventListener('click', ()=>{ soundOn = !soundOn; localStorage.setItem('sj_sound', soundOn ? '1' : '0'); paintSb(); if(soundOn) sfx('summon'); }); }
 function logStep(st){
   if(st.logged) return; st.logged = true;
-  const nm = st.key==='host' ? '苏格拉底' : st.seat.n;
+  const nm = st.key==='host' ? '苏格拉底' : (st.seat ? st.seat.n : '苏格拉底');
   $('#logbox').insertAdjacentHTML('beforeend', st.lines.map(x=>`<div class="logline"><b>${nm}${st.rebut?'（交锋）':''}</b>${x}</div>`).join(''));
 }
 let TL_FAST = false;
@@ -1352,7 +1352,7 @@ function playSteps(steps){
   }
   function run(){
     if(idx >= steps.length){ finish(); return; }
-    const st = steps[idx++]; logStep(st); TL_FAST = !!st.fast;
+    const st = steps[idx++]; try{ logStep(st); }catch(e){} TL_FAST = !!st.fast;
     const foc = $('#g-focus');
     if(foc){ let ft = '当前焦点：「' + (cur.tags[0] || '纠结') + '」—— ' + cur.optA + ' vs ' + cur.optB;
       if(st.ask) ft = '当事人质询 · 轮到你了';
@@ -1418,7 +1418,7 @@ function playSteps(steps){
   later(run, 400);
   skip.onclick = ()=>{
     clearTimers();
-    steps.forEach(st=>logStep(st));
+    steps.forEach(st=>{ try{ logStep(st); }catch(e){} });
     cur.seats.forEach((s,i)=>{ const dc = $('#dc-'+i); dc.classList.add('summoned','voted'); dc.querySelector('.dc-st').textContent = '已投 · ' + (s.vote==='A' ? cur.optA : cur.optB); });
     $('#g-score').textContent = cur.A + ' : ' + cur.B;
     const last = cur.seats[cur.seats.length-1];
