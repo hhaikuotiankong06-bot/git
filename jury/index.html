@@ -1084,10 +1084,35 @@ function dialogShow(who, lines, rebut){
   const w = $('#g-who'); w.textContent = who; w.classList.toggle('rebut', !!rebut);
   $('#g-text').innerHTML = lines.join('<br>');
 }
+const RIVALS = {
+  '詹姆斯·克利尔>曾国藩': [
+    '你的日课记了一辈子。可我注意到，靠意志硬撑的人，状态一崩，全盘皆输——你病倒的那几个月，日课断了没有？',
+    '断过。人非铁石，病中强撑，那叫跟自己过不去。',
+    '那你靠的到底是意志，还是早就把「记账」做成了不用想的习惯？',
+    '……问得好。这一寸，我认。我总说坚忍，其实熬到后来，靠的不是忍，是成了性。你的话，我记下了。'
+  ]
+};
+const ALLY = [
+  ['张爱玲', '卡尼曼', [
+    '你我今天难得同席。可你那一套偏差清单，量得出人心冷暖吗？',
+    '量不出。但能告诉她：此刻觉得「他不一样」的那份笃定，多半来自三次见面的光线，不是五十年后的日子。'
+  ]],
+  ['塔勒布', '巴菲特', [
+    '难得同席。不过话说在前面：活不到第十年的人，复利就是个谎言——她这笔钱，先得保证活着。',
+    '这正是我要说的：第一条，别亏钱；第二条，别忘了第一条。吓破胆不对，胆大包天，更不对。'
+  ]]
+];
 function mkSteps(c, hostLines, clashLine){
   const steps = [{ key:'host', name:'苏格拉底 · 主持', lines:hostLines }];
   c.seats.forEach((s,i)=>{ s.finalVote = s.vote; steps.push({ key:i, seat:s, fast:true, name:s.n+' · 主张'+(s.vote==='A'?c.optA:c.optB), lines:s.lines }); });
   c.debate = { concessions: [], flips: [] };
+  for(const [xn, yn, alines] of ALLY){
+    const X = c.seats.find(s=>s.n===xn), Y = c.seats.find(s=>s.n===yn);
+    if(X && Y && X.vote === Y.vote){
+      steps.push({ key:c.seats.indexOf(X), seat:X, ally:true, name:X.n+' · 同席交锋', lines:[alines[0]] });
+      steps.push({ key:c.seats.indexOf(Y), seat:Y, ally:true, name:Y.n+' · 同席交锋', lines:[alines[1]] });
+    }
+  }
   if(c.dissent.length){
     const majSide = c.A > c.B ? 'A' : 'B';
     const leader = c.seats.filter(s=>s.vote===majSide).find(s=>s.quote) || c.seats.find(s=>s.vote===majSide);
@@ -1097,25 +1122,45 @@ function mkSteps(c, hostLines, clashLine){
       const dSpan = `<span class="u">${esc(detail(c.raw))}</span>`;
       const conceded = new Set();
       steps.push({ key:'host', r2intro:true, name:'苏格拉底 · 主持', lines:[`第一轮听完了。这一桌的分歧，不在选哪个，在「${c.tags[0] || '怕'}」二字上——一方要${majSide==='A'?c.optA:c.optB}，一方偏说${majSide==='A'?c.optB:c.optA}。第二轮，交叉质询：两场对决，攻击要见血，被攻的可以让步。质询之后重新表决——票，许改。`] });
-      const press1 = (R2PRESS[leader.n] || R2PRESS_FB).split('{d}').join(dSpan).split('{O}').join(majSide==='A'?c.optB:c.optA).split('{L}').join(ds.n);
-      steps.push({ key:c.seats.indexOf(leader), seat:leader, r2:true, name:leader.n+' · 质询', lines:[press1] });
-      if(ATK[leader.n] && ATK[leader.n] === WEAK[ds.n]){
-        conceded.add(ds); c.debate.concessions.push(ds.n);
-        steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 让步', lines:[CONCEDE[ds.n] || CONCEDE_FB] });
+      const concede1 = !!(ATK[leader.n] && ATK[leader.n] === WEAK[ds.n]);
+      const rv1 = RIVALS[leader.n + '>' + ds.n];
+      if(rv1){
+        steps.push({ key:c.seats.indexOf(leader), seat:leader, r2:true, name:leader.n+' · 质询', lines:[rv1[0]] });
+        steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 异议交锋', lines:[rv1[1]] });
+        steps.push({ key:c.seats.indexOf(leader), seat:leader, r2:true, name:leader.n+' · 追问', lines:[rv1[2]] });
+        if(concede1){ conceded.add(ds); c.debate.concessions.push(ds.n); steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 让步', lines:[rv1[3]] }); }
+        else steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 回应', lines:[rv1[3]] });
       } else {
-        const reb = clashLine || (REBUTS[ds.n] || REBUT_FALLBACK).replace('{L}', leader.n);
-        steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 异议交锋', lines:[reb] });
+        const press1 = (R2PRESS[leader.n] || R2PRESS_FB).split('{d}').join(dSpan).split('{O}').join(majSide==='A'?c.optB:c.optA).split('{L}').join(ds.n);
+        steps.push({ key:c.seats.indexOf(leader), seat:leader, r2:true, name:leader.n+' · 质询', lines:[press1] });
+        if(concede1){
+          conceded.add(ds); c.debate.concessions.push(ds.n);
+          steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 让步', lines:[CONCEDE[ds.n] || CONCEDE_FB] });
+        } else {
+          const reb = clashLine || (REBUTS[ds.n] || REBUT_FALLBACK).replace('{L}', leader.n);
+          steps.push({ key:c.seats.indexOf(ds), seat:ds, rebut:true, name:ds.n+' · 异议交锋', lines:[reb] });
+        }
       }
       const target = maj.find(m=>ATK[ds.n] && ATK[ds.n] === WEAK[m.n]) || maj.find(m=>m !== leader) || maj[0];
       if(target){
-        const press2 = (R2PRESS[ds.n] || R2PRESS_FB).split('{d}').join(dSpan).split('{O}').join(majSide).split('{L}').join(target.n);
-        steps.push({ key:c.seats.indexOf(ds), seat:ds, r2:true, name:ds.n+' · 反质询', lines:[press2] });
-        if(ATK[ds.n] && ATK[ds.n] === WEAK[target.n]){
-          conceded.add(target); c.debate.concessions.push(target.n);
-          steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 让步', lines:[CONCEDE[target.n] || CONCEDE_FB] });
+        const concede2 = !!(ATK[ds.n] && ATK[ds.n] === WEAK[target.n]);
+        const rv2 = RIVALS[ds.n + '>' + target.n];
+        if(rv2){
+          steps.push({ key:c.seats.indexOf(ds), seat:ds, r2:true, name:ds.n+' · 反质询', lines:[rv2[0]] });
+          steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 异议交锋', lines:[rv2[1]] });
+          steps.push({ key:c.seats.indexOf(ds), seat:ds, r2:true, name:ds.n+' · 追问', lines:[rv2[2]] });
+          if(concede2){ conceded.add(target); c.debate.concessions.push(target.n); steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 让步', lines:[rv2[3]] }); }
+          else steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 回应', lines:[rv2[3]] });
         } else {
-          const reb2 = (REBUTS[target.n] || REBUT_FALLBACK).replace('{L}', ds.n);
-          steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 回应', lines:[reb2] });
+          const press2 = (R2PRESS[ds.n] || R2PRESS_FB).split('{d}').join(dSpan).split('{O}').join(majSide).split('{L}').join(target.n);
+          steps.push({ key:c.seats.indexOf(ds), seat:ds, r2:true, name:ds.n+' · 反质询', lines:[press2] });
+          if(concede2){
+            conceded.add(target); c.debate.concessions.push(target.n);
+            steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 让步', lines:[CONCEDE[target.n] || CONCEDE_FB] });
+          } else {
+            const reb2 = (REBUTS[target.n] || REBUT_FALLBACK).replace('{L}', ds.n);
+            steps.push({ key:c.seats.indexOf(target), seat:target, rebut:true, name:target.n+' · 回应', lines:[reb2] });
+          }
         }
       }
       c._bx = { leader, ds, conceded, majSide, dSpan, fearSide: (PANELS[c.type] || {}).fear || 'A', regretSide: (PANELS[c.type] || {}).regret || 'B' };
@@ -1357,6 +1402,7 @@ function playSteps(steps){
     if(foc){ let ft = '当前焦点：「' + (cur.tags[0] || '纠结') + '」—— ' + cur.optA + ' vs ' + cur.optB;
       if(st.ask) ft = '当事人质询 · 轮到你了';
       else if(st.ballot || st.ballotHost) ft = '第三轮 · 最终表决';
+      else if(st.ally) ft = '同席交锋 · 同一边，也要先吵明白';
       else if(st.r2 || st.rebut || st.r2intro) ft = '第二轮 · 交叉质询';
       foc.textContent = ft; }
     if(st.ask){
@@ -1394,6 +1440,7 @@ function playSteps(steps){
     }
     const w = $('#g-who'); w.textContent = s.n + ' · 主张' + (s.vote==='A' ? cur.optA : cur.optB); w.classList.remove('rebut');
     if(st.ballot) w.textContent = s.n + (st.flip ? ' · 改票' : ' · 最终表决');
+    if(st.ally) w.textContent = s.n + ' · 同席交锋';
     typeLines(st.lines, ()=>{
       if(st.ballot){
         if(st.flip){
@@ -1406,6 +1453,7 @@ function playSteps(steps){
         }
         later(run, 750); return;
       }
+      if(st.ally){ later(run, 900); return; }
       if(st.r2){ later(run, 900); return; }
       dc.classList.add('voted'); sfx('vote');
       dc.querySelector('.dc-st').textContent = '已投 · ' + (s.vote==='A' ? cur.optA : cur.optB);
