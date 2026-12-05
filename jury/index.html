@@ -1116,7 +1116,11 @@ function buildBallot(c, choice){
   steps.push({ key:'host', ballotHost:true, name:'苏格拉底 · 主持', lines:[ choice === 'fear' ? '当事人答了：比起遗憾，更怕白费。这一句，本庭记下了。最后一轮，逐一表决——票，许改。' : '当事人答了：比起白费，更怕遗憾。这一句，本庭记下了。最后一轮，逐一表决——票，许改。' ] });
   c.seats.forEach((s,i)=>{
     let line, flip = false;
-    if(bx.conceded.has(s) && userSide !== s.vote){ flip = true; s.finalVote = userSide; line = FLIP[s.n] || FLIP_FB; c.debate.flips.push({ n: s.n, from: s.vote, to: userSide }); }
+    if(bx.conceded.has(s) && userSide !== s.vote){
+      const sim = c.seats.map(x=> x===s ? userSide : (x.finalVote || x.vote));
+      if(sim.every(v=>v===userSide)){ line = SHAKEN[s.n] || SHAKEN_FB; s.shaken = true; }
+      else { flip = true; s.finalVote = userSide; line = FLIP[s.n] || FLIP_FB; c.debate.flips.push({ n: s.n, from: s.vote, to: userSide }); }
+    }
     else if(bx.conceded.has(s)){ line = SHAKEN[s.n] || SHAKEN_FB; }
     else if(s === bx.ds){ line = (R2LAST[s.n] || R2LAST_FB).split('{d}').join(bx.dSpan).split('{L}').join(bx.leader.n); }
     else { line = HOLD[s.n] || HOLD_FB; }
@@ -1128,6 +1132,20 @@ function buildBallot(c, choice){
     c.dissent = c.dissent.filter(s=>s.finalVote===s.vote);
     c.verdict = c.A > c.B ? c.optA : (c.B > c.A ? c.optB : '平局');
   }
+  if(c.A === c.B){
+    const gutSide = (c.gut === 'A' || c.gut === 'B') ? c.gut : null;
+    if(gutSide){
+      c.verdict = gutSide === 'A' ? c.optA : c.optB;
+      c.tiebreak = { by:'gut', side:gutSide };
+      steps.push({ key:'host', ballotHost:true, name:'苏格拉底 · 主持', lines:['二比二，势均力敌。按庭规——启封法官开庭前封存的直觉。', '你的直觉偏「' + c.verdict + '」。这第五票落下，定案：' + c.verdict + '。'] });
+    } else {
+      const safeSide = bx.fearSide;
+      c.verdict = safeSide === 'A' ? c.optA : c.optB;
+      c.tiebreak = { by:'safe', side:safeSide };
+      steps.push({ key:'host', ballotHost:true, name:'苏格拉底 · 主持', lines:['二比二。而你开庭前的直觉是「彻底懵了」，没有直觉可启封。', '按庭规，无直觉时按保守原则裁定——先选退路更宽的那条。定案：' + c.verdict + '。'] });
+    }
+    c.dissent = c.seats.filter(s=>s.finalVote !== (c.verdict === c.optA ? 'A' : 'B'));
+  }
   return steps;
 }
 const STOP_T = { study:'具体核验点：连续两周，复习进度是否落后计划。', money:'具体核验点：本月总支出是否超出生活费预算。', love:'具体核验点：对方是否连续两周冷处理、回避沟通。', work:'具体核验点：是否连续一个月靠熬夜硬撑、身体报警。', family:'具体核验点：家里是否因此持续冷战超过一周。', path:'具体核验点：三个月后，是否还在原地打转。', general:'具体核验点：两周后，是否真的动了起来。' };
@@ -1135,8 +1153,23 @@ function stopLineOf(c){
   const other = c.verdict === c.optA ? c.optB : c.optA;
   const vSide = c.verdict === c.optA ? 'A' : 'B';
   const bold = (PANELS[c.type] || {}).regret === vSide;
-  const base = c.A === c.B ? '平局不等于没判：先按 72 小时执行令试行，复盘日按核验点决定去留。' : (bold ? `执行「${c.verdict}」期间，若出现失控苗头，须无条件退回「${other}」，先保住底线，不许硬撑。` : `选了「${c.verdict}」就不许私下反悔重开；除非出现新的事实证据，否则执行到底，复盘日再议。`);
+  const base = c.verdict === '平局' ? '平局不等于没判：先按 72 小时执行令试行，复盘日按核验点决定去留。' : (bold ? `执行「${c.verdict}」期间，若出现失控苗头，须无条件退回「${other}」，先保住底线，不许硬撑。` : `选了「${c.verdict}」就不许私下反悔重开；除非出现新的事实证据，否则执行到底，复盘日再议。`);
   return base + (STOP_T[c.type] || '');
+}
+function resolveInitialTie(c, fearSide, steps){
+  if(c.A !== c.B) return;
+  const gutSide = (c.gut === 'A' || c.gut === 'B') ? c.gut : null;
+  if(gutSide){
+    c.verdict = gutSide === 'A' ? c.optA : c.optB;
+    c.tiebreak = { by:'gut', side:gutSide };
+    steps.push({ key:'host', ballotHost:true, name:'苏格拉底 · 主持', lines:['四位表决，二比二，势均力敌。按庭规——启封法官开庭前封存的直觉。', '你的直觉偏「' + c.verdict + '」。这第五票落下，定案：' + c.verdict + '。'] });
+  } else {
+    const safeSide = fearSide || 'B';
+    c.verdict = safeSide === 'A' ? c.optA : c.optB;
+    c.tiebreak = { by:'safe', side:safeSide };
+    steps.push({ key:'host', ballotHost:true, name:'苏格拉底 · 主持', lines:['四位表决，二比二。而你开庭前的直觉是「彻底懵了」，没有直觉可启封。', '按庭规，无直觉时按保守原则裁定——先选退路更宽的那条。定案：' + c.verdict + '。'] });
+  }
+  c.dissent = c.seats.filter(s=>s.vote !== (c.verdict === c.optA ? 'A' : 'B'));
 }
 function startTrialLocal(gut, isDemo){
   const t = pendingText, type = classify(t), P = PANELS[type], d = detail(t);
@@ -1161,7 +1194,9 @@ function startTrialLocal(gut, isDemo){
   const leader = seats.filter(s=>s.vote===majSide).find(s=>s.quote) || seats.find(s=>s.vote===majSide);
   const clash = (dissent.length && leader) ? (REBUTS[dissent[0].n] || REBUT_FALLBACK).replace('{L}', leader.n) : '';
   c.hostLines = hostLines;
-  runTrial(c, mkSteps(c, hostLines, clash));
+  const steps = mkSteps(c, hostLines, clash);
+  resolveInitialTie(c, P.fear, steps);
+  runTrial(c, steps);
 }
 function startAppeal(){
   if(!cur || cur.demo) return;
@@ -1178,7 +1213,9 @@ function startAppeal(){
     tags: cur.tags, task: cur.task, verdict: A>B ? cur.optA : (B>A ? cur.optB : '平局'),
     optA: cur.optA, optB: cur.optB, date: fmtDate(new Date()), review:'', reviewed:'', gen:false, appealOf: cur.no };
   c.hostLines = [`上诉庭开庭。原判是「${cur.A===cur.B?'平局':cur.verdict}」，你不服——好，这一桌跟上一桌不是一拨人。`, '规矩不变：只认本案事实。上一桌的判词，在这一桌不算数。'];
-  runTrial(c, mkSteps(c, c.hostLines, dissent.length ? '我保留意见。换了一桌人，不等于换了事实——别把热闹当清醒。' : ''));
+  const aSteps = mkSteps(c, c.hostLines, dissent.length ? '我保留意见。换了一桌人，不等于换了事实——别把热闹当清醒。' : '');
+  resolveInitialTie(c, (PANELS[c.type] || {}).fear, aSteps);
+  runTrial(c, aSteps);
 }
 async function startTrial(gut){
   const isDemo = DEMO; DEMO = false;
@@ -1293,7 +1330,7 @@ function playSteps(steps){
   function finish(){
     document.querySelectorAll('.dcard.active').forEach(e=>e.classList.remove('active'));
     $('#g-char').classList.remove('talk');
-    dialogShow('苏格拉底 · 主持', [`发言完毕。本桌 ${cur.A} : ${cur.B}${cur.A===cur.B?'，平局':'，多数意见已成形'}——法官，宣判吧。`], false);
+    dialogShow('苏格拉底 · 主持', [`发言完毕。本桌 ${cur.A} : ${cur.B}${cur.A===cur.B ? (cur.tiebreak ? '，启封直觉定案' : '，平局') : '，多数意见已成形'}——本庭宣判。`], false);
     skip.classList.add('hidden'); pbtn.classList.add('hidden'); sjPaused = false; sjLive = false;
     later(()=>renderVerdict(), 1500);
   }
@@ -1395,7 +1432,7 @@ function exportVerdictImage(c, masked){
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
   const SERIF = '"Songti SC","SimSun",serif', MONO = '"Courier New",monospace', SANS = 'system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
-  const tie = c.A===c.B;
+  const tie = c.A===c.B && !c.tiebreak;
   const stamp = tie ? '平局' : c.verdict;
   const title = masked ? '■■■■■■■■' : c.title;
   const quote = c.quoteSeat.lines.map(stripTags).join('');
@@ -1499,7 +1536,7 @@ function exportVerdictImage(c, masked){
 }
 
 function renderVerdict(){ sfx('gavel');
-  const c = cur, tie = c.A===c.B;
+  const c = cur, tie = c.A===c.B && !c.tiebreak;
   const gutTxt = c.gut==='A' ? '偏 · '+c.optA : c.gut==='B' ? '偏 · '+c.optB : '彻底懵了';
   const agree = (c.gut==='A'&&c.A>c.B)||(c.gut==='B'&&c.B>c.A);
   const stamp = tie ? '平局' : c.verdict;
@@ -1508,7 +1545,7 @@ function renderVerdict(){ sfx('gavel');
   const dp = c.date.split('-'); const signDate = dp[0] + ' 年 ' + parseInt(dp[1], 10) + ' 月 ' + parseInt(dp[2], 10) + ' 日';
   const rawTxt = c.raw && c.raw.length > 180 ? c.raw.slice(0, 180) + '…' : (c.raw || c.title);
   const vsTxt = c.seats.filter(s=>s.vote==='A').map(s=>s.n).join('、') + ' 主张「' + c.optA + '」；' + c.seats.filter(s=>s.vote==='B').map(s=>s.n).join('、') + ' 主张「' + c.optB + '」。表决结果 ' + c.A + ' : ' + c.B + (c.dissent.length ? '，异议席 ' + c.dissent.map(s=>s.n).join('、') + ' 保留意见。' : '。');
-  const debateTxt = (()=>{ const db = c.debate || { concessions: [], flips: [] }; let t = ''; if(db.concessions.length) t += '质询环节，' + db.concessions.join('、') + ' 各自承认了对方的一点。'; if(db.flips.length) t += db.flips.map(f=> f.n + ' 最终改票，由「' + (f.from==='A' ? c.optA : c.optB) + '」改投「' + (f.to==='A' ? c.optA : c.optB) + '」。').join(''); return t; })();
+  const debateTxt = (()=>{ const db = c.debate || { concessions: [], flips: [] }; let t = ''; if(db.concessions.length) t += '质询环节，' + db.concessions.join('、') + ' 各自承认了对方的一点。'; if(db.flips.length) t += db.flips.map(f=> f.n + ' 最终改票，由「' + (f.from==='A' ? c.optA : c.optB) + '」改投「' + (f.to==='A' ? c.optA : c.optB) + '」。').join(''); if(db.flips.length && c.userPick) t += '当事人当庭回答「' + (c.userPick==='fear' ? '更怕白费' : '更怕遗憾') + '」，这是' + db.flips.map(f=>f.n).join('、') + '改票的直接原因。'; if(c.tiebreak) t += c.tiebreak.by==='gut' ? '表决 2:2，依法启封当事人庭前封存之直觉为第五票，裁定「' + c.verdict + '」。' : '表决 2:2，当事人直觉未表态，依法按保守原则裁定「' + c.verdict + '」。'; return t; })();
   c.stopLine = stopLineOf(c);
   const sealSvg = `<svg class="jd-seal" viewBox="0 0 120 120"><defs><path id="sealArc" d="M60,60 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0"/></defs><circle cx="60" cy="60" r="56" fill="none" stroke="#c0272d" stroke-width="2.6"/><circle cx="60" cy="60" r="33" fill="none" stroke="#c0272d" stroke-width="1.1"/><text font-size="12" fill="#c0272d" font-weight="700" letter-spacing="3.5"><textPath href="#sealArc" startOffset="18">神仙陪审团·精神急诊室</textPath></text><polygon points="60,42 63.3,50.4 72.3,50.7 65.2,56.2 67.6,64.3 60,59.2 52.4,64.3 54.8,56.2 47.7,50.7 56.7,50.4" fill="#c0272d"/><text x="60" y="85" text-anchor="middle" font-size="10.5" fill="#c0272d" letter-spacing="2">判决专用章</text></svg>`;
   $('#verdictbox').innerHTML = `
@@ -1531,6 +1568,7 @@ function renderVerdict(){ sfx('gavel');
       <div class="v-sign">—— ${c.quoteSeat.n} · 本案判词</div>
       <div class="v-gut">你的直觉（开庭前已锁定）：<b>${gutTxt}</b>${tie?' —— 陪审团和你一样懵，这很诚实。':(agree?' —— 和陪审团一致。顺着直觉走，剩下的交给执行令。':' —— 和陪审团相反。别急着服从谁：分歧这么大的时候，缺的不是道理，是信息。先做执行令，用事实说话。')}</div>
       ${tie?`<div class="v-gut"><b>硬币测试</b>：比分打平，说明两边在道理上等值。现在掷一枚硬币——在它落下来之前，你心里盼着哪面朝上？那一瞬间的盼，就是答案。别分析，记下它。</div>`:''}
+      ${c.tiebreak?`<div class="v-gut"><b>${c.tiebreak.by==='gut'?'平局启封':'平局裁定'}</b>：合议庭 2:2，势均力敌。${c.tiebreak.by==='gut' ? '本院依法启封你开庭前封存的直觉——你当时偏「' + (c.tiebreak.side==='A'?c.optA:c.optB) + '」，以直觉为第五票，裁定「' + c.verdict + '」。' : '你开庭前选了「彻底懵了」，无直觉可启封，本庭按保守原则裁定「' + c.verdict + '」——先保住退路，复盘日再议。'}</div>`:''}
     </div>
     <div class="jd-sec"><span class="jd-h">判决如下</span>
       <div class="jd-verdict"><span class="jd-vlab">${tie?'本庭平局':'裁　决'}</span><span class="jd-vtxt">${stamp}</span><span class="big mono">${c.A} : ${c.B}</span></div>
