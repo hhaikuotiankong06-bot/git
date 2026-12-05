@@ -420,6 +420,14 @@ section[id^="scr-"]:not(.hidden){animation:scrIn .35s ease}
 .g-role{font-size:11px;color:#b7a8dd;letter-spacing:.14em;margin-top:2px}
 .g-stance{margin-top:7px;font-size:11.5px;font-weight:900;color:#14100a;background:linear-gradient(90deg,#e8c766,#caa13f);padding:3px 12px;border-radius:20px;letter-spacing:.1em;visibility:hidden}
 .g-stance.show{visibility:visible}
+
+#g-banner{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(12,7,28,.58);pointer-events:none}
+#g-banner.hidden{display:none}
+#g-banner .gb-big{font-family:"Noto Serif SC","Songti SC","STSong",serif;font-size:88px;font-weight:900;letter-spacing:.16em;text-indent:.16em;color:#f4d67c;text-shadow:0 0 38px rgba(232,179,75,.55),0 5px 0 rgba(0,0,0,.4)}
+#g-banner.pop .gb-big{animation:bannerSlam .45s cubic-bezier(.2,2.1,.4,1) both}
+@keyframes bannerSlam{0%{transform:scale(2.5);opacity:0}100%{transform:scale(1);opacity:1}}
+#g-banner .gb-sub{margin-top:12px;font-size:11.5px;letter-spacing:.3em;text-indent:.3em;color:#efe9da}
+#g-banner .gb-sub2{margin-top:7px;font-size:11px;letter-spacing:.14em;color:#b9aede;font-family:"Courier New",monospace}
 .g-obj{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%) rotate(-8deg);z-index:9;font-family:"Songti SC","STSong",serif;font-weight:900;font-size:46px;color:#ffdf4d;-webkit-text-stroke:2px #b3231b;text-shadow:0 0 24px rgba(255,90,40,.85),0 6px 0 #7d130c;letter-spacing:.06em;pointer-events:none}
 .g-obj.pop{animation:objPop 1.15s ease-out}
 @keyframes objPop{0%{transform:translate(-50%,-50%) rotate(-8deg) scale(0);opacity:0}18%{transform:translate(-50%,-50%) rotate(-8deg) scale(1.3);opacity:1}30%{transform:translate(-50%,-50%) rotate(-8deg) scale(1)}80%{opacity:1}100%{transform:translate(-50%,-50%) rotate(-8deg) scale(1.05);opacity:0}}
@@ -526,6 +534,7 @@ section[id^="scr-"]:not(.hidden){animation:scrIn .35s ease}
         <div class="g-stance" id="g-stance"></div>
       </div>
       <div class="g-obj hidden" id="g-obj">异 议 ！</div>
+      <div class="g-banner hidden" id="g-banner"><div class="gb-big">宣 判</div><div class="gb-sub">神 仙 陪 审 团 · 本 庭 宣 判</div><div class="gb-sub2"></div></div>
       <div class="g-dock" id="g-dock">
         <div class="dcard" id="dc-0"><div class="dc-ch">？</div><div class="dc-nm">—</div><div class="dc-st">待召唤</div></div>
         <div class="dcard" id="dc-1"><div class="dc-ch">？</div><div class="dc-nm">—</div><div class="dc-st">待召唤</div></div>
@@ -973,8 +982,15 @@ async function genScript(text){
     return s;
   } finally { clearTimeout(to); }
 }
+function showVerdictBanner(ms){
+  const bn = $('#g-banner');
+  if(bn){ const s = bn.querySelector('.gb-sub2'); if(s) s.textContent = cur.no + ' · 本桌 ' + cur.A + ' : ' + cur.B + (cur.tiebreak ? ' · 启封直觉定案' : ''); bn.classList.remove('hidden','pop'); void bn.offsetWidth; bn.classList.add('pop'); }
+  sfx('gavel');
+  later(()=>renderVerdict(), ms);
+}
 function runTrial(c, steps){
   cur = c;
+  const bn0 = $('#g-banner'); if(bn0) bn0.classList.add('hidden');
   $('#trial-no').textContent = c.no + ' · ' + PANELS[c.type].label + (c.gen?' · 真生成':'') + (c.appealOf?' · 上诉案':'') + (c.demo?' · 演示':'');
   $('#trial-title').textContent = '本案审理';
   $('#cf-no').textContent = c.no;
@@ -1332,7 +1348,7 @@ function playSteps(steps){
     $('#g-char').classList.remove('talk');
     dialogShow('苏格拉底 · 主持', [`发言完毕。本桌 ${cur.A} : ${cur.B}${cur.A===cur.B ? (cur.tiebreak ? '，启封直觉定案' : '，平局') : '，多数意见已成形'}——本庭宣判。`], false);
     skip.classList.add('hidden'); pbtn.classList.add('hidden'); sjPaused = false; sjLive = false;
-    later(()=>renderVerdict(), 1500);
+    showVerdictBanner(2100);
   }
   function run(){
     if(idx >= steps.length){ finish(); return; }
@@ -1409,7 +1425,7 @@ function playSteps(steps){
     stageShow(last);
     dialogShow('苏格拉底 · 主持', [`（已快进）发言完毕。本桌 ${cur.A} : ${cur.B}——法官，宣判吧。`], false);
     skip.classList.add('hidden'); pbtn.classList.add('hidden'); sjPaused = false;
-    later(()=>renderVerdict(), 1500);
+    showVerdictBanner(1900);
   };
 }
 $('#btn-verdict').addEventListener('click', renderVerdict);
@@ -1558,7 +1574,8 @@ function renderVerdict(){ sfx('gavel');
     <div class="jd-meta">
       <div><b>案　　由：</b><span id="v-title">${esc(c.title)}</span></div>
       <div><b>法　　官：</b>你（庭前直觉已封存）</div>
-      <div><b>陪 审 团：</b>${c.seats.map(s=>s.n).join('、')}　<b>主持：</b>苏格拉底</div>
+      <div><b>陪 审 团：</b>${c.seats.map(s=>s.n).join('、')}</div>
+      <div><b>主　　持：</b>苏格拉底</div>
       <div><b>开庭日期：</b>${c.date}</div>
     </div>
     <div class="jd-sec"><span class="jd-h">经审理查明</span><p>法官自述：${esc(rawTxt)}</p></div>
